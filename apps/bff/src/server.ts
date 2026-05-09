@@ -41,6 +41,18 @@ const app = createCopilotEndpoint({
           url: process.env.MCP_SERVER_URL || "http://localhost:3001/mcp",
           serverId: "manufact_local",
         },
+        ...(process.env.GITHUB_TOKEN
+          ? [
+              {
+                type: "http" as const,
+                url: "https://api.githubcopilot.com/mcp/",
+                serverId: "github",
+                headers: {
+                  Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+                },
+              },
+            ]
+          : []),
       ],
     },
   }),

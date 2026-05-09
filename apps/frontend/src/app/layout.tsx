@@ -22,9 +22,9 @@ const splineMono = Spline_Sans_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AG-UI Canvas | CopilotKit Hackathon Starter",
+  title: "AgentOps — AI-Generated Engineering Workspaces",
   description:
-    "Hackathon starter kit: CopilotKit canvas + threads drawer + Deep Agents + Gemini + Notion MCP",
+    "AgentOps replaces static engineering dashboards with AI-generated debugging workspaces that adapt to every software issue in real time.",
 };
 
 export default function RootLayout({

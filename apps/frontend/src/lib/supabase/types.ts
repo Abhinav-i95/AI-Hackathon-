@@ -27,6 +27,7 @@ export interface Database {
           priority: string;
           status: string;
           repo_id: string | null;
+          repo_url: string | null;
           generated_ui_schema: Json | null;
           ai_summary: string | null;
           created_at: string;
@@ -39,6 +40,7 @@ export interface Database {
           priority?: string;
           status?: string;
           repo_id?: string | null;
+          repo_url?: string | null;
           generated_ui_schema?: Json | null;
           ai_summary?: string | null;
           created_at?: string;

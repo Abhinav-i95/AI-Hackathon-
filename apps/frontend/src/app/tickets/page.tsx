@@ -5,8 +5,8 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Plus, Zap, AlertTriangle, Clock, CheckCircle, Circle,
-  ChevronRight, Search, Filter, ArrowUpRight
+  Plus, Zap, Clock, CheckCircle, Circle,
+  ChevronRight, Search, ArrowUpRight, Github,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +39,7 @@ const DEMO_TICKETS: Ticket[] = [
     priority: "critical",
     status: "open",
     repo_id: null,
+    repo_url: null,
     generated_ui_schema: null,
     ai_summary: null,
     created_at: new Date(Date.now() - 1000 * 60 * 23).toISOString(),
@@ -51,6 +52,7 @@ const DEMO_TICKETS: Ticket[] = [
     priority: "high",
     status: "open",
     repo_id: null,
+    repo_url: null,
     generated_ui_schema: null,
     ai_summary: null,
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
@@ -63,11 +65,29 @@ const DEMO_TICKETS: Ticket[] = [
     priority: "high",
     status: "open",
     repo_id: null,
+    repo_url: null,
     generated_ui_schema: null,
     ai_summary: null,
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
   },
 ];
+
+// Persist repo URLs in localStorage keyed by ticket ID (fallback when Supabase lacks the column)
+const REPO_STORE_KEY = "agentops_ticket_repos";
+function saveRepoUrl(ticketId: string, url: string) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(REPO_STORE_KEY) || "{}");
+    stored[ticketId] = url;
+    localStorage.setItem(REPO_STORE_KEY, JSON.stringify(stored));
+  } catch { /* ignore */ }
+}
+function getRepoUrl(ticket: Ticket): string {
+  if (ticket.repo_url) return ticket.repo_url;
+  try {
+    const stored = JSON.parse(localStorage.getItem(REPO_STORE_KEY) || "{}");
+    return stored[ticket.id] || "";
+  } catch { return ""; }
+}
 
 function formatRelativeTime(dateStr: string) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -94,7 +114,7 @@ export default function TicketsPage() {
     title: "",
     description: "",
     priority: "medium",
-    repoUrl: "https://github.com/demo/myapp",
+    repoUrl: "",
   });
 
   // Try to load from Supabase
@@ -143,6 +163,7 @@ export default function TicketsPage() {
           priority: form.priority,
           status: "open",
           repo_id: null,
+          repo_url: form.repoUrl || null,
           generated_ui_schema: null,
           ai_summary: null,
           created_at: new Date().toISOString(),
@@ -155,6 +176,7 @@ export default function TicketsPage() {
             title: form.title,
             description: form.description,
             priority: form.priority,
+            ...(form.repoUrl ? { repo_url: form.repoUrl } : {}),
           })
           .select()
           .single();
@@ -163,8 +185,11 @@ export default function TicketsPage() {
         newTicket = data as Ticket;
       }
 
+      // Always persist repo URL in localStorage regardless of Supabase
+      if (form.repoUrl) saveRepoUrl(newTicket.id, form.repoUrl);
+
       setShowForm(false);
-      setForm({ title: "", description: "", priority: "medium", repoUrl: "https://github.com/demo/myapp" });
+      setForm({ title: "", description: "", priority: "medium", repoUrl: "" });
 
       // Navigate to workspace immediately
       router.push(`/workspace/${newTicket.id}?title=${encodeURIComponent(newTicket.title)}&desc=${encodeURIComponent(newTicket.description)}&repo=${encodeURIComponent(form.repoUrl)}`);
@@ -256,29 +281,36 @@ export default function TicketsPage() {
                 rows={3}
                 className="w-full bg-gray-800 border border-white/5 rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-blue-500/40 resize-none"
               />
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs text-gray-500 mb-1 block">Priority</label>
-                  <select
-                    value={form.priority}
-                    onChange={(e) => setForm({ ...form, priority: e.target.value as TicketPriority })}
-                    className="w-full bg-gray-800 border border-white/5 rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="critical">Critical</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-gray-500 mb-1 block">GitHub Repository (optional)</label>
-                  <input
-                    value={form.repoUrl}
-                    onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
-                    placeholder="https://github.com/org/repo"
-                    className="w-full bg-gray-800 border border-white/5 rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 block">Priority</label>
+                <select
+                  value={form.priority}
+                  onChange={(e) => setForm({ ...form, priority: e.target.value as TicketPriority })}
+                  className="w-full bg-gray-800 border border-white/5 rounded-lg px-3 py-2 text-sm text-white focus:outline-none"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 mb-1 flex items-center gap-1.5">
+                  <Github className="h-3 w-3 text-gray-400" />
+                  GitHub Repository
+                  <span className="text-gray-600">(optional — enables real repo scan &amp; PR creation)</span>
+                </label>
+                <input
+                  value={form.repoUrl}
+                  onChange={(e) => setForm({ ...form, repoUrl: e.target.value })}
+                  placeholder="https://github.com/your-org/your-repo"
+                  className="w-full bg-gray-800 border border-white/5 rounded-lg px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-blue-500/40"
+                />
+                {form.repoUrl && (
+                  <p className="text-xs text-green-400 mt-1 flex items-center gap-1">
+                    <Github className="h-3 w-3" /> Repo will be auto-scanned when workspace opens
+                  </p>
+                )}
               </div>
               <div className="flex justify-end gap-2 pt-1">
                 <Button variant="ghost" size="sm" onClick={() => setShowForm(false)} className="text-gray-400">
@@ -310,7 +342,7 @@ export default function TicketsPage() {
                 transition={{ delay: i * 0.04 }}
               >
                 <Link
-                  href={`/workspace/${ticket.id}?title=${encodeURIComponent(ticket.title)}&desc=${encodeURIComponent(ticket.description)}`}
+                  href={`/workspace/${ticket.id}?title=${encodeURIComponent(ticket.title)}&desc=${encodeURIComponent(ticket.description)}${getRepoUrl(ticket) ? `&repo=${encodeURIComponent(getRepoUrl(ticket))}` : ""}`}
                   className="block"
                 >
                   <div className="group bg-gray-900/60 border border-white/5 rounded-xl p-4 hover:border-white/10 hover:bg-gray-900 transition-all cursor-pointer">
@@ -329,6 +361,14 @@ export default function TicketsPage() {
                           </div>
                         </div>
                         <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{ticket.description}</p>
+                        {getRepoUrl(ticket) && (
+                          <div className="flex items-center gap-1 mt-1">
+                            <Github className="h-3 w-3 text-gray-600" />
+                            <span className="text-xs text-gray-600 truncate max-w-xs">
+                              {getRepoUrl(ticket).replace("https://github.com/", "")}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center gap-3 mt-2">
                           <span className={`text-xs ${status.color}`}>{status.label}</span>
                           <span className="text-xs text-gray-700">·</span>
@@ -353,7 +393,7 @@ export default function TicketsPage() {
 
         {filteredTickets.length === 0 && (
           <div className="text-center py-16 text-gray-600">
-            <AlertTriangle className="h-8 w-8 mx-auto mb-3 opacity-40" />
+            <Search className="h-8 w-8 mx-auto mb-3 opacity-40" />
             <div className="text-sm">No tickets found</div>
           </div>
         )}

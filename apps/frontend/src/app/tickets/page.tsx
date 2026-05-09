@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Plus, Zap, Clock, CheckCircle, Circle,
-  ChevronRight, Search, ArrowUpRight, Github,
+  ChevronRight, Search, ArrowUpRight, Github, Database,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -110,6 +110,7 @@ export default function TicketsPage() {
   const [showForm, setShowForm] = useState(false);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
+  const [supabaseMode, setSupabaseMode] = useState(false);
   const [form, setForm] = useState<NewTicketForm>({
     title: "",
     description: "",
@@ -117,16 +118,23 @@ export default function TicketsPage() {
     repoUrl: "",
   });
 
+  const isSupabaseReady = () => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    return !!(url && key && url !== "your_supabase_url" && url !== "https://placeholder.supabase.co" && key !== "placeholder-key" && key.length > 20);
+  };
+
   // Try to load from Supabase
   useEffect(() => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    if (!url || url === "your_supabase_url") return;
+    if (!isSupabaseReady()) return;
+    setSupabaseMode(true);
 
     supabase
       .from("tickets")
       .select("*")
       .order("created_at", { ascending: false })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) { console.warn("Supabase load error:", error.message); return; }
         if (data && data.length > 0) setTickets(data);
       });
 
@@ -150,11 +158,29 @@ export default function TicketsPage() {
     setCreating(true);
 
     try {
-      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
       let newTicket: Ticket;
 
-      if (!url || url === "your_supabase_url") {
-        // Demo mode
+      if (isSupabaseReady()) {
+        // Save to Supabase
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase.from("tickets") as any)
+          .insert({
+            title: form.title,
+            description: form.description,
+            priority: form.priority,
+            status: "open",
+            ...(form.repoUrl ? { repo_url: form.repoUrl } : {}),
+          })
+          .select()
+          .single();
+
+        if (error) {
+          console.error("Supabase insert error:", error);
+          throw new Error(error.message);
+        }
+        newTicket = data as Ticket;
+      } else {
+        // Demo mode — local state only
         newTicket = {
           id: `demo-${Date.now()}`,
           organization_id: "00000000-0000-0000-0000-000000000001",
@@ -169,20 +195,6 @@ export default function TicketsPage() {
           created_at: new Date().toISOString(),
         };
         setTickets((prev) => [newTicket!, ...prev]);
-      } else {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase.from("tickets") as any)
-          .insert({
-            title: form.title,
-            description: form.description,
-            priority: form.priority,
-            ...(form.repoUrl ? { repo_url: form.repoUrl } : {}),
-          })
-          .select()
-          .single();
-
-        if (error) throw error;
-        newTicket = data as Ticket;
       }
 
       // Always persist repo URL in localStorage regardless of Supabase
@@ -245,18 +257,27 @@ export default function TicketsPage() {
           ))}
         </div>
 
-        {/* Search */}
-        <div className="relative mb-4">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-600" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tickets..."
-            className="w-full bg-gray-900 border border-white/5 rounded-xl pl-10 pr-4 py-2.5 text-sm text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-blue-500/40"
-          />
+        {/* Supabase status + Search */}
+        <div className="flex items-center gap-3 mb-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-600" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tickets..."
+              className="w-full bg-gray-900 border border-white/5 rounded-xl pl-10 pr-4 py-2.5 text-sm text-gray-300 placeholder:text-gray-600 focus:outline-none focus:border-blue-500/40"
+            />
+          </div>
+          <div className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs flex-shrink-0 ${
+            supabaseMode
+              ? "bg-green-500/10 border-green-500/20 text-green-400"
+              : "bg-gray-800 border-white/5 text-gray-600"
+          }`}>
+            <Database className="h-3 w-3" />
+            {supabaseMode ? "Supabase" : "Local (demo)"}
+          </div>
         </div>
 
-        {/* New Ticket Form */}
         {showForm && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}

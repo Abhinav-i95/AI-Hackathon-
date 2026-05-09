@@ -38,6 +38,12 @@ interface PanelProps {
     diffContent?: string;
     suggestedFix?: string;
     prDescription?: string;
+    riskFactors?: {
+      breakingChanges?: number;
+      testCoverage?: number;
+      performanceImpact?: number;
+      securityRisk?: number;
+    };
   };
   onAction?: (action: string, payload?: unknown) => void;
 }
@@ -465,13 +471,23 @@ export function PRReviewPanel({ title, repoData, onAction }: PanelProps) {
 }
 
 // ─── RISK ASSESSMENT PANEL ────────────────────────────────────────────────────
-export function RiskAssessmentPanel({ title }: PanelProps) {
+export function RiskAssessmentPanel({ title, repoData }: PanelProps) {
+  const rf = repoData?.riskFactors;
   const risks = [
-    { label: "Breaking Changes", score: 15, color: "text-green-400" },
-    { label: "Test Coverage", score: 78, color: "text-yellow-400" },
-    { label: "Performance Impact", score: 92, color: "text-green-400" },
-    { label: "Security Risk", score: 5, color: "text-green-400" },
+    { label: "Breaking Changes", score: rf?.breakingChanges ?? 15 },
+    { label: "Test Coverage", score: rf?.testCoverage ?? 78 },
+    { label: "Performance Impact", score: rf?.performanceImpact ?? 92 },
+    { label: "Security Risk", score: rf?.securityRisk ?? 5 },
   ];
+
+  function riskColor(score: number) {
+    if (score <= 20) return "text-green-400";
+    if (score <= 50) return "text-yellow-400";
+    return "text-red-400";
+  }
+
+  const overallRisk = (rf?.breakingChanges ?? 15) + (rf?.securityRisk ?? 5);
+  const isSafe = overallRisk < 30;
 
   return (
     <PanelShell icon={Shield} title={title} badge="AI Analysis" accentColor="cyan">
@@ -480,14 +496,23 @@ export function RiskAssessmentPanel({ title }: PanelProps) {
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
               <span className="text-gray-400">{risk.label}</span>
-              <span className={risk.color}>{risk.score}%</span>
+              <span className={riskColor(risk.score)}>{risk.score}%</span>
             </div>
             <Progress value={risk.score} className="h-1.5" />
           </div>
         ))}
-        <div className="mt-2 p-2 bg-green-500/10 border border-green-500/20 rounded-lg">
-          <div className="text-xs text-green-400 font-semibold">✓ Low risk — Safe to deploy</div>
-          <div className="text-xs text-gray-500 mt-0.5">No breaking changes detected in public API surface</div>
+        <div className={cn(
+          "mt-2 p-2 rounded-lg border",
+          isSafe ? "bg-green-500/10 border-green-500/20" : "bg-yellow-500/10 border-yellow-500/20"
+        )}>
+          <div className={cn("text-xs font-semibold", isSafe ? "text-green-400" : "text-yellow-400")}>
+            {isSafe ? "✓ Low risk — Safe to deploy" : "⚠ Moderate risk — Review carefully"}
+          </div>
+          <div className="text-xs text-gray-500 mt-0.5">
+            {repoData?.suggestedFix
+              ? repoData.suggestedFix.slice(0, 90) + (repoData.suggestedFix.length > 90 ? "..." : "")
+              : "No breaking changes detected in public API surface"}
+          </div>
         </div>
       </div>
     </PanelShell>

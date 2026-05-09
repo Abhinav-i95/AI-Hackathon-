@@ -25,6 +25,12 @@ export interface MockAnalysisResult {
   suggestedFix: string;
   diffContent: string;
   prDescription: string;
+  riskFactors?: {
+    breakingChanges?: number;
+    testCoverage?: number;
+    performanceImpact?: number;
+    securityRisk?: number;
+  };
 }
 
 // Mock repository data based on issue type
